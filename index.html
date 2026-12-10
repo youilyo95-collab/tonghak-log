@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>통학로그 - 하중동 ↔ 부천대 버스 지연·만석 기록</title>
+<style>
+  :root {
+    --bg: #f7f5ee; --ink: #23302b; --green: #305b4b; --lime: #bfcd7f;
+    --rust: #be6545; --pale: #e8eadc; --white: #fffffc; --muted: #6f776b; --line: #d3d3c6;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", sans-serif; }
+  header { background: var(--ink); color: var(--white); padding: 26px 20px 22px; }
+  .wrap { max-width: 640px; margin: 0 auto; }
+  header h1 { margin: 0 0 6px; font-size: 30px; }
+  header p { margin: 0; color: #dae2d3; font-size: 14px; line-height: 1.5; }
+  main { padding: 18px 16px 70px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+  .tab { flex: 1; padding: 12px; font-size: 16px; font-family: inherit; font-weight: bold;
+    border: 1px solid var(--green); border-radius: 10px; background: transparent; color: var(--green); cursor: pointer; }
+  .tab[aria-selected="true"] { background: var(--green); color: #fffffc; }
+  .panel { background: var(--white); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+  .q { font-weight: bold; margin: 18px 0 8px; font-size: 15px; }
+  .q:first-child { margin-top: 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { padding: 11px 16px; font-size: 15px; font-family: inherit; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; }
+  .chip[aria-pressed="true"] { background: var(--green); border-color: var(--green); color: #fffffc; }
+  .chip.warn[aria-pressed="true"] { background: var(--rust); border-color: var(--rust); }
+  .submit { width: 100%; margin-top: 22px; padding: 15px; font-size: 17px; font-weight: bold; font-family: inherit;
+    border: none; border-radius: 10px; background: var(--green); color: #fffffc; cursor: pointer; }
+  .submit:disabled { opacity: .5; cursor: not-allowed; }
+  .hint { color: var(--muted); font-size: 13px; margin-top: 10px; line-height: 1.5; }
+  .err { color: var(--rust); font-size: 14px; margin-top: 10px; min-height: 18px; }
+  .summary { background: var(--pale); border-radius: 10px; padding: 14px 16px; margin: 16px 0; font-size: 15px; line-height: 1.7; }
+  .summary b { color: var(--rust); }
+  .row { display: grid; grid-template-columns: 54px 1fr; gap: 10px; align-items: center; margin: 10px 0; }
+  .hour { font-weight: bold; font-size: 14px; }
+  .barbox { background: var(--bg); border-radius: 6px; height: 22px; overflow: hidden; }
+  .bar { height: 100%; background: var(--green); min-width: 4px; }
+  .bar.late { background: var(--rust); }
+  .detail { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .sample { margin-top: 18px; font-size: 13px; color: var(--muted); line-height: 1.5; border-top: 1px dashed var(--line); padding-top: 12px; }
+  .empty { text-align: center; color: var(--muted); padding: 24px 0; }
+  .hidden { display: none; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: var(--bg);
+    padding: 12px 20px; border-radius: 999px; font-size: 15px; opacity: 0; transition: opacity .25s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1b2420; --ink: #e8ede4; --white: #25302b; --pale: #33473d; --line: #3d4a43; --muted: #a3ada0; --green: #4f8a72; }
+    header { background: #131a17; }
+    .tab { color: #b9d3a0; border-color: #4f8a72; }
+    .tab[aria-selected="true"] { color: #fffffc; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>통학로그</h1>
+    <p>시흥 하중동 ↔ 부천대학교 통학 전용<br>61번 · 31-3번 버스의 지연과 만석을 학생들이 직접 기록합니다.</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" id="tab-report" aria-selected="true">제보하기</button>
+    <button class="tab" role="tab" id="tab-stats" aria-selected="false">우리 노선 통계</button>
+  </div>
+
+  <!-- 제보 -->
+  <section id="view-report" class="panel">
+    <div class="q">어느 버스였나요?</div>
+    <div class="chips" data-group="route">
+      <button class="chip" data-value="61">61번</button>
+      <button class="chip" data-value="31-3">31-3번</button>
+    </div>
+
+    <div class="q">어느 방향인가요?</div>
+    <div class="chips" data-group="direction">
+      <button class="chip" data-value="등교">등교 (집 → 학교)</button>
+      <button class="chip" data-value="하교">하교 (학교 → 집)</button>
+    </div>
+
+    <div class="q">안내된 도착 시간보다 얼마나 더 기다렸나요?</div>
+    <div class="chips" data-group="delay">
+      <button class="chip" data-value="0">제때 왔어요</button>
+      <button class="chip" data-value="5">5분</button>
+      <button class="chip" data-value="10">10분</button>
+      <button class="chip" data-value="15">15분</button>
+      <button class="chip" data-value="20">20분 이상</button>
+    </div>
+
+    <div class="q">만석이라 그냥 보냈나요?</div>
+    <div class="chips" data-group="full">
+      <button class="chip" data-value="false">아니요, 탔어요</button>
+      <button class="chip warn" data-value="true">네, 만석이라 보냈어요</button>
+    </div>
+
+    <button id="submit" class="submit">제보하기</button>
+    <div id="report-err" class="err"></div>
+    <div class="hint">로그인은 필요 없고, 제보 시각은 자동으로 기록됩니다. 개인정보는 저장하지 않아요.</div>
+  </section>
+
+  <!-- 통계 -->
+  <section id="view-stats" class="panel hidden">
+    <div class="q">노선</div>
+    <div class="chips" data-group="sroute">
+      <button class="chip" data-value="61" aria-pressed="true">61번</button>
+      <button class="chip" data-value="31-3">31-3번</button>
+    </div>
+    <div class="q">방향</div>
+    <div class="chips" data-group="sdir">
+      <button class="chip" data-value="등교">등교</button>
+      <button class="chip" data-value="하교" aria-pressed="true">하교</button>
+    </div>
+
+    <div id="summary" class="summary"></div>
+    <div id="bars"></div>
+    <div id="sample-note" class="sample hidden"></div>
+  </section>
+</main>
+<div id="toast" class="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
+<script>
+  const SUPABASE_URL = "https://khbkshsykbaudhgcilrw.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_LzpUCH6QgNZelADd9zdtLQ_vQmWz7vQ";
+  const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  const $ = function (id) { return document.getElementById(id); };
+  const sel = { route: null, direction: null, delay: null, full: null, sroute: "61", sdir: "하교" };
+  let rows = [];
+
+  // ----- 칩(선택 버튼) 공통 처리 -----
+  document.querySelectorAll(".chips").forEach(function (box) {
+    const group = box.dataset.group;
+    box.querySelectorAll(".chip").forEach(function (chip) {
+      chip.addEventListener("click", function () {
+        box.querySelectorAll(".chip").forEach(function (c) { c.setAttribute("aria-pressed", "false"); });
+        chip.setAttribute("aria-pressed", "true");
+        sel[group] = chip.dataset.value;
+        if (group === "sroute" || group === "sdir") renderStats();
+      });
+    });
+  });
+
+  // ----- 탭 전환 -----
+  function showTab(name) {
+    const isReport = name === "report";
+    $("view-report").classList.toggle("hidden", !isReport);
+    $("view-stats").classList.toggle("hidden", isReport);
+    $("tab-report").setAttribute("aria-selected", String(isReport));
+    $("tab-stats").setAttribute("aria-selected", String(!isReport));
+    if (!isReport) loadStats();
+  }
+  $("tab-report").addEventListener("click", function () { showTab("report"); });
+  $("tab-stats").addEventListener("click", function () { showTab("stats"); });
+
+  function toast(text) {
+    $("toast").textContent = text;
+    $("toast").classList.add("show");
+    setTimeout(function () { $("toast").classList.remove("show"); }, 2600);
+  }
+
+  // ----- 제보 -----
+  $("submit").addEventListener("click", async function () {
+    $("report-err").textContent = "";
+    if (!sel.route || !sel.direction || sel.delay === null || sel.full === null) {
+      $("report-err").textContent = "네 가지 항목을 모두 선택해 주세요.";
+      return;
+    }
+    $("submit").disabled = true;
+    const res = await db.rpc("submit_report", {
+      p_route: sel.route, p_direction: sel.direction,
+      p_delay: parseInt(sel.delay, 10), p_full: sel.full === "true"
+    });
+    $("submit").disabled = false;
+    if (res.error) { $("report-err").textContent = "제보 실패: " + res.error.message; return; }
+    toast("제보 완료! 고마워요.");
+    // 지연·만석 선택만 초기화 (노선·방향은 유지)
+    ["delay", "full"].forEach(function (g) {
+      sel[g] = null;
+      document.querySelectorAll('.chips[data-group="' + g + '"] .chip').forEach(function (c) { c.setAttribute("aria-pressed", "false"); });
+    });
+  });
+
+  // ----- 통계 -----
+  async function loadStats() {
+    const res = await db.from("commute_stats").select("*");
+    if (res.error) {
+      $("summary").textContent = "통계를 불러오지 못했습니다: " + res.error.message;
+      $("bars").replaceChildren();
+      return;
+    }
+    rows = res.data.map(function (r) {
+      return { route: r.route, direction: r.direction, hour: Number(r.hour), n: Number(r.n),
+               avg: Number(r.avg_delay), full: Number(r.full_pct), samples: Number(r.samples) };
+    });
+    renderStats();
+  }
+
+  function renderStats() {
+    const list = rows.filter(function (r) { return r.route === sel.sroute && r.direction === sel.sdir; })
+                     .sort(function (a, b) { return a.hour - b.hour; });
+    const bars = $("bars"); bars.replaceChildren();
+    const summary = $("summary");
+
+    if (list.length === 0) {
+      summary.textContent = "아직 이 노선·방향의 제보가 없어요. 첫 제보를 남겨 주세요!";
+      $("sample-note").classList.add("hidden");
+      return;
+    }
+
+    const total = list.reduce(function (s, r) { return s + r.n; }, 0);
+    const enough = list.filter(function (r) { return r.n >= 3; });
+    if (enough.length === 0) {
+      summary.textContent = "제보가 모이는 중이에요. (총 " + total + "건, 시간대별 3건 이상부터 분석해요)";
+    } else {
+      const worst = enough.reduce(function (a, b) { return b.avg > a.avg ? b : a; });
+      const fullest = enough.reduce(function (a, b) { return b.full > a.full ? b : a; });
+      summary.replaceChildren();
+      const l1 = document.createElement("div");
+      l1.append("가장 많이 늦는 시간: ");
+      const b1 = document.createElement("b"); b1.textContent = worst.hour + "시대 (평균 " + worst.avg.toFixed(1) + "분)";
+      l1.appendChild(b1);
+      const l2 = document.createElement("div");
+      l2.append("만석이 가장 많은 시간: ");
+      const b2 = document.createElement("b"); b2.textContent = fullest.hour + "시대 (" + fullest.full + "%)";
+      l2.appendChild(b2);
+      const l3 = document.createElement("div");
+      l3.textContent = "총 " + total + "건의 제보 기준";
+      l3.style.color = "var(--muted)"; l3.style.fontSize = "13px";
+      summary.append(l1, l2, l3);
+    }
+
+    list.forEach(function (r) {
+      const row = document.createElement("div"); row.className = "row";
+      const hour = document.createElement("div"); hour.className = "hour"; hour.textContent = r.hour + "시";
+      const right = document.createElement("div");
+      const box = document.createElement("div"); box.className = "barbox";
+      const bar = document.createElement("div");
+      bar.className = "bar" + (r.avg >= 10 ? " late" : "");
+      bar.style.width = Math.min(100, (r.avg / 20) * 100) + "%";
+      box.appendChild(bar);
+      const detail = document.createElement("div"); detail.className = "detail";
+      detail.textContent = "평균 " + r.avg.toFixed(1) + "분 지연 · 만석 " + r.full + "% · 제보 " + r.n + "건" + (r.n < 3 ? " (적음)" : "");
+      right.append(box, detail);
+      row.append(hour, right);
+      bars.appendChild(row);
+    });
+
+    const samples = rows.reduce(function (s, r) { return s + r.samples; }, 0);
+    const note = $("sample-note");
+    if (samples > 0) {
+      note.textContent = "※ 현재 통계에는 시연용 예시 데이터 " + samples + "건이 포함되어 있습니다. 실제 제보가 쌓이면 예시 데이터는 삭제됩니다.";
+      note.classList.remove("hidden");
+    } else {
+      note.classList.add("hidden");
+    }
+  }
+</script>
+</body>
+</html>
