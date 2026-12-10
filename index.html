@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>통학로그 - 하중동 ↔ 부천대 버스 지연·만석 기록</title>
+<title>통학로그 - 부천대 통학 버스 지연·만석 기록</title>
 <style>
   :root {
     --bg: #f7f5ee; --ink: #23302b; --green: #305b4b; --lime: #bfcd7f;
@@ -60,7 +60,7 @@
 <header>
   <div class="wrap">
     <h1>통학로그</h1>
-    <p>시흥 하중동 ↔ 부천대학교 통학 전용<br>61번 · 31-3번 버스의 지연과 만석을 학생들이 직접 기록합니다.</p>
+    <p>부천대학교 통학 전용 (집·알바 ↔ 학교)<br>버스의 지연과 만석을 학생들이 직접 기록합니다.</p>
   </div>
 </header>
 
@@ -72,17 +72,14 @@
 
   <!-- 제보 -->
   <section id="view-report" class="panel">
+    <div class="q">어느 코스인가요?</div>
+    <div class="chips" id="c-course"></div>
+
     <div class="q">어느 버스였나요?</div>
-    <div class="chips" data-group="route">
-      <button class="chip" data-value="61">61번</button>
-      <button class="chip" data-value="31-3">31-3번</button>
-    </div>
+    <div class="chips" id="c-route"></div>
 
     <div class="q">어느 방향인가요?</div>
-    <div class="chips" data-group="direction">
-      <button class="chip" data-value="등교">등교 (집 → 학교)</button>
-      <button class="chip" data-value="하교">하교 (학교 → 집)</button>
-    </div>
+    <div class="chips" id="c-dir"></div>
 
     <div class="q">안내된 도착 시간보다 얼마나 더 기다렸나요?</div>
     <div class="chips" data-group="delay">
@@ -106,16 +103,12 @@
 
   <!-- 통계 -->
   <section id="view-stats" class="panel hidden">
+    <div class="q">코스</div>
+    <div class="chips" id="s-course"></div>
     <div class="q">노선</div>
-    <div class="chips" data-group="sroute">
-      <button class="chip" data-value="61" aria-pressed="true">61번</button>
-      <button class="chip" data-value="31-3">31-3번</button>
-    </div>
+    <div class="chips" id="s-route"></div>
     <div class="q">방향</div>
-    <div class="chips" data-group="sdir">
-      <button class="chip" data-value="등교">등교</button>
-      <button class="chip" data-value="하교" aria-pressed="true">하교</button>
-    </div>
+    <div class="chips" id="s-dir"></div>
 
     <div id="summary" class="summary"></div>
     <div id="bars"></div>
@@ -131,18 +124,56 @@
   const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
   const $ = function (id) { return document.getElementById(id); };
-  const sel = { route: null, direction: null, delay: null, full: null, sroute: "61", sdir: "하교" };
+  const COURSES = {
+    home: { name: "집 ↔ 학교", routes: ["61", "31-3"], to: "등교 (집 → 학교)", from: "하교 (학교 → 집)" },
+    work: { name: "알바 ↔ 학교", routes: ["5", "31-7", "60-1"], to: "알바 → 학교", from: "학교 → 알바" }
+  };
+  const sel = { course: "home", route: null, direction: null, delay: null, full: null,
+                scourse: "home", sroute: "61", sdir: "하교" };
   let rows = [];
 
-  // ----- 칩(선택 버튼) 공통 처리 -----
-  document.querySelectorAll(".chips").forEach(function (box) {
+  // ----- 칩(선택 버튼) 만들기 -----
+  function setChips(boxId, items, selected, onPick) {
+    const box = $(boxId); box.replaceChildren();
+    items.forEach(function (it) {
+      const b = document.createElement("button");
+      b.className = "chip"; b.textContent = it.label;
+      b.setAttribute("aria-pressed", String(it.value === selected));
+      b.addEventListener("click", function () { onPick(it.value); });
+      box.appendChild(b);
+    });
+  }
+  const courseItems = Object.keys(COURSES).map(function (k) { return { value: k, label: COURSES[k].name }; });
+  function routeItems(course) { return COURSES[course].routes.map(function (r) { return { value: r, label: r + "번" }; }); }
+  function dirItems(course) { return [{ value: "등교", label: COURSES[course].to }, { value: "하교", label: COURSES[course].from }]; }
+
+  function renderReportForm() {
+    setChips("c-course", courseItems, sel.course, function (v) {
+      if (v !== sel.course) { sel.course = v; sel.route = null; }
+      renderReportForm();
+    });
+    setChips("c-route", routeItems(sel.course), sel.route, function (v) { sel.route = v; renderReportForm(); });
+    setChips("c-dir", dirItems(sel.course), sel.direction, function (v) { sel.direction = v; renderReportForm(); });
+  }
+
+  function renderStatsFilters() {
+    setChips("s-course", courseItems, sel.scourse, function (v) {
+      if (v !== sel.scourse) { sel.scourse = v; sel.sroute = COURSES[v].routes[0]; }
+      renderStatsFilters();
+    });
+    setChips("s-route", routeItems(sel.scourse), sel.sroute, function (v) { sel.sroute = v; renderStatsFilters(); });
+    setChips("s-dir", dirItems(sel.scourse), sel.sdir, function (v) { sel.sdir = v; renderStatsFilters(); });
+    renderStats();
+  }
+
+  // 지연·만석 칩 (고정 버튼)
+  document.querySelectorAll(".chips[data-group]").forEach(function (box) {
     const group = box.dataset.group;
     box.querySelectorAll(".chip").forEach(function (chip) {
       chip.addEventListener("click", function () {
         box.querySelectorAll(".chip").forEach(function (c) { c.setAttribute("aria-pressed", "false"); });
         chip.setAttribute("aria-pressed", "true");
         sel[group] = chip.dataset.value;
-        if (group === "sroute" || group === "sdir") renderStats();
       });
     });
   });
@@ -261,6 +292,8 @@
       note.classList.add("hidden");
     }
   }
+  renderReportForm();
+  renderStatsFilters();
 </script>
 </body>
 </html>
