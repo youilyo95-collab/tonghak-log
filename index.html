@@ -224,11 +224,11 @@
       summary.replaceChildren();
       const l1 = document.createElement("div");
       l1.append("가장 많이 늦는 시간: ");
-      const b1 = document.createElement("b"); b1.textContent = worst.hour + "시대 (평균 " + worst.avg.toFixed(1) + "분)";
+      const b1 = document.createElement("b"); b1.textContent = worst.hour + "시 (평균 " + worst.avg.toFixed(1) + "분)";
       l1.appendChild(b1);
       const l2 = document.createElement("div");
       l2.append("만석이 가장 많은 시간: ");
-      const b2 = document.createElement("b"); b2.textContent = fullest.hour + "시대 (" + fullest.full + "%)";
+      const b2 = document.createElement("b"); b2.textContent = fullest.hour + "시 (" + fullest.full + "%)";
       l2.appendChild(b2);
       const l3 = document.createElement("div");
       l3.textContent = "총 " + total + "건의 제보 기준";
